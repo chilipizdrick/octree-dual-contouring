@@ -1,0 +1,7 @@
+/target
+
+.envrc
+/.direnv
+flamegraph.svg
+perf.data
+/test.obj

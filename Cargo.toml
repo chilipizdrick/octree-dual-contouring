@@ -1,0 +1,15 @@
+[package]
+name = "octree-dual-contouring"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glam = "0.33.3"
+rayon = "1.12.0"
+
+[profile.profiling]
+inherits = "release"
+opt-level = 3
+debug = 2
+debug-assertions = false
+overflow-checks = true
