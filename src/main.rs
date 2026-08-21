@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 
 use glam::{Mat3A, Vec3A, vec3a};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
@@ -48,31 +47,6 @@ const HOMOGENEOUS_OFFSETS: [Vec3A; 26] = [
     vec3a(1.0, 1.0, 1.0),
 ];
 
-#[derive(Default)]
-struct MortonHasher(u64);
-
-impl Hasher for MortonHasher {
-    #[inline(always)]
-    fn write(&mut self, bytes: &[u8]) {
-        let mut arr = [0u8; 8];
-        let len = bytes.len().min(8);
-        arr[..len].copy_from_slice(&bytes[..len]);
-        self.0 = u64::from_ne_bytes(arr);
-    }
-
-    #[inline(always)]
-    fn write_u64(&mut self, i: u64) {
-        self.0 = i; // Bypass hashing completely
-    }
-
-    #[inline(always)]
-    fn finish(&self) -> u64 {
-        self.0
-    }
-}
-type MortonBuildHasher = BuildHasherDefault<MortonHasher>;
-type MortonMap<V> = HashMap<MortonCode, V, MortonBuildHasher>;
-
 #[derive(Debug)]
 struct DualContouring<F> {
     sdf: F,
@@ -80,7 +54,7 @@ struct DualContouring<F> {
     root_half_size: f32,
     max_depth: u8,
     nodes: Vec<OctreeNode>,
-    spatial_hash: MortonMap<VertexData>,
+    spatial_hash: HashMap<MortonCode, VertexData>,
     vertex_count: u32,
 }
 
@@ -103,10 +77,7 @@ where
             root_half_size: root_cell_half_size,
             max_depth,
             nodes: Vec::with_capacity(expected_nodes),
-            spatial_hash: MortonMap::with_capacity_and_hasher(
-                expected_nodes,
-                MortonBuildHasher::default(),
-            ),
+            spatial_hash: HashMap::new(),
             vertex_count: 0,
         }
     }
@@ -262,6 +233,7 @@ where
             * max_grid_size_vec;
 
         let [x, y, z] = grid_coords.round().to_array();
+
         MortonCode::encode(x as u32, y as u32, z as u32)
     }
 
@@ -325,7 +297,6 @@ where
         ata.x_axis.x += weight_sq;
         ata.y_axis.y += weight_sq;
         ata.z_axis.z += weight_sq;
-        // We no longer add (mass_point * weight_sq) to atb because local M is (0,0,0)
 
         let det = ata.determinant();
         let local_vertex = if det.abs() > 1e-10 {
@@ -354,21 +325,11 @@ where
     }
 
     const fn calculate_offset(half_size: f32, octant: u32) -> Vec3A {
-        let x = if (octant & 1) == 0 {
-            -half_size
-        } else {
-            half_size
-        };
-        let y = if (octant & 2) == 0 {
-            -half_size
-        } else {
-            half_size
-        };
-        let z = if (octant & 4) == 0 {
-            -half_size
-        } else {
-            half_size
-        };
+        let hs = half_size;
+        let x = if (octant & 1) == 0 { -hs } else { hs };
+        let y = if (octant & 2) == 0 { -hs } else { hs };
+        let z = if (octant & 4) == 0 { -hs } else { hs };
+
         vec3a(x, y, z)
     }
 
@@ -381,6 +342,7 @@ where
                 return false;
             }
         }
+
         true
     }
 
@@ -434,6 +396,7 @@ where
             }
             current_width *= 2;
         }
+
         None
     }
 }
@@ -588,5 +551,5 @@ fn main() {
         mesh.vertices.len(),
         mesh.indices.len()
     );
-    export_obj(&mesh, "test.obj").unwrap();
+    // export_obj(&mesh, "test.obj").unwrap();
 }
