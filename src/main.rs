@@ -53,6 +53,7 @@ struct DualContouring<F> {
     root_pos: Vec3A,
     root_half_size: f32,
     max_depth: u8,
+    min_depth: u8,
     nodes: Vec<OctreeNode>,
     spatial_hash: HashMap<MortonCode, VertexData>,
     vertex_count: u32,
@@ -67,6 +68,7 @@ where
         root_cell_center_pos: Vec3A,
         root_cell_half_size: f32,
         max_depth: u8,
+        min_depth: u8,
     ) -> Self {
         // Pre-allocate memory to prevent the allocator from thrashing during deep recursion
         let expected_nodes = 100_000.min(1 << (max_depth.min(6) * 3));
@@ -76,6 +78,7 @@ where
             root_pos: root_cell_center_pos,
             root_half_size: root_cell_half_size,
             max_depth,
+            min_depth,
             nodes: Vec::with_capacity(expected_nodes),
             spatial_hash: HashMap::new(),
             vertex_count: 0,
@@ -182,7 +185,7 @@ where
         half_size: f32,
         depth: u8,
     ) {
-        if self.cell_is_homogeneous(pos, half_size) {
+        if self.cell_is_homogeneous(pos, half_size) && depth > self.min_depth {
             return;
         }
 
@@ -508,6 +511,14 @@ fn sphere(p: Vec3A) -> f32 {
     p.dot(p) - 1.0
 }
 
+pub fn cool_sdf(p: Vec3A) -> f32 {
+    let [x, y, z] = p.to_array();
+    ((x * x + y * y - 0.852).powi(2) + (z * z - 1.0).powi(2))
+        * ((y * y + z * z - 0.852).powi(2) + (x * x - 1.0).powi(2))
+        * ((z * z + x * x - 0.852).powi(2) + (y * y - 1.0).powi(2))
+        - 0.01
+}
+
 fn frozen_ripple_disk(p: Vec3A) -> f32 {
     let r = (p.x * p.x + p.z * p.z).sqrt();
     let ripple_height = 0.3 * f32::exp(-2.0 * r) * f32::cos(20.0 * r);
@@ -544,12 +555,12 @@ fn export_obj(mesh: &Mesh, path: &str) -> std::io::Result<()> {
 }
 
 fn main() {
-    let mut algo = DualContouring::new(frozen_ripple_disk, Vec3A::splat(0.0), 3.0, 10);
+    let mut algo = DualContouring::new(cool_sdf, Vec3A::splat(0.0), 1.1, 7, 3);
     let mesh = algo.generate_mesh();
     println!(
         "Generated mesh: vertices: {}, indices: {}",
         mesh.vertices.len(),
         mesh.indices.len()
     );
-    // export_obj(&mesh, "test.obj").unwrap();
+    export_obj(&mesh, "test.obj").unwrap();
 }
